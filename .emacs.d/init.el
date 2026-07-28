@@ -1,72 +1,39 @@
-;(require 'dirtree)
+;;; init.el --- Personal Emacs configuration -*- lexical-binding: t; -*-
 
-;;;;;;;;;;;;;;; enable interactiveDO mode;;;;;;;;;;;;;;;;;;;;;;
-(require 'ido)
-    (ido-mode t)
+(setq inhibit-startup-screen t
+      initial-scratch-message nil
+      make-backup-files nil
+      ring-bell-function #'ignore
+      use-short-answers t)
 
-;;;;;;;;;;;;;;;; enable line numbers ;;;;;;;;;;;;;;;;;;;;;;;;;
-(global-linum-mode t)
+(setq-default indent-tabs-mode nil
+              tab-width 4)
 
-;;;;;;;;;;;;;;; add solarized color theme;;;;;;;;;;;;;;;;;;;;;;
-(add-to-list 'custom-theme-load-path "~/.emacs.d/emacs-color-theme-solarized")
+(menu-bar-mode -1)
+(when (fboundp 'scroll-bar-mode)
+  (scroll-bar-mode -1))
+(when (fboundp 'tool-bar-mode)
+  (tool-bar-mode -1))
 
-(load-theme 'solarized-dark t)
-(custom-set-variables
- ;; custom-set-variables was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- '(inhibit-startup-screen t))
-(custom-set-faces
- ;; custom-set-faces was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- )
+(column-number-mode 1)
+(delete-selection-mode 1)
+(electric-pair-mode 1)
+(global-auto-revert-mode 1)
+(global-display-line-numbers-mode 1)
+(recentf-mode 1)
+(savehist-mode 1)
+(show-paren-mode 1)
 
-;;;;;;;;;;;;;;;;;;;;;;;; fullscreen ;;;;;;;;;;;;;;;;;;;;;;;;;
-(custom-set-variables
-   '(initial-frame-alist (quote ((fullscreen . maximized)))))
-
-
-;;;;;;;;;;;;;;;;;;;;;;;;;; packages ;;;;;;;;;;;;;;;;;;;;;;;;;
 (require 'package)
-;; Add the original Emacs Lisp Package Archive
-(add-to-list 'package-archives
-             '("elpa" . "http://tromey.com/elpa/"))
-;; Add the user-contributed repository
-(add-to-list 'package-archives
-             '("marmalade" . "http://marmalade-repo.org/packages/"))
-
-;; added for melpa
-(require 'package)
-(add-to-list 'package-archives
-             '("melpa" . "http://melpa.milkbox.net/packages/") t)
+(setq package-archives
+      '(("gnu" . "https://elpa.gnu.org/packages/")
+        ("nongnu" . "https://elpa.nongnu.org/nongnu/")
+        ("melpa" . "https://melpa.org/packages/")))
 (package-initialize)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;http://clojure-doc.org/articles/tutorials/emacs.html
-;;;;;;;;;;;;;;;;;;; clojure ;;;;;;;;;;;;;;;;;;;;;;;;
-(defvar my-packages '(starter-kit
-                      starter-kit-lisp
-                      starter-kit-bindings
-                      starter-kit-eshell
-                      clojure-mode
-                      clojure-test-mode
-                      cider))
+(if (custom-theme-p 'modus-vivendi)
+    (load-theme 'modus-vivendi t)
+  (load-theme 'wombat t))
 
-(dolist (p my-packages)
-  (when (not (package-installed-p p))
-    (package-install p)))
-
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;;;;;;;;;;;;; add- "mero-load-path" -to-list;;;;;;;;;;;;
-;;;;;;;;;;;;;;  https://github.com/jlr/rainbow-delimiters;
-;;;;;;;;;;;;;; http://www.emacswiki.org/emacs/LoadPath;;;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-(add-to-list 'load-path "~/.emacs.d/mero-load-path/")
-(require 'rainbow-delimiters)
-(add-hook 'cider-repl-mode-hook 'rainbow-delimiters-mode)
-;;;;;;;;;;;;;;;;;;M-x rainbow-delimiters-mode;;;;;;;;;;;;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+(provide 'init)
+;;; init.el ends here

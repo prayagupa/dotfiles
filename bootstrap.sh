@@ -1,224 +1,204 @@
-##########################################################################
-######## https://github.com/gf3/dotfiles/blob/master/bootstrap.sh ########
-##########################################################################
+#!/usr/bin/env bash
 
+set -Eeuo pipefail
+IFS=$'\n\t'
 
-##BACKUP
-backup="$HOME/dotfiles_backup"
-backupDotfiles(){
- echo ""
- echo "[info] : Backing up your dotfiles to $backup."
- echo ""
+readonly DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+readonly BACKUP_ROOT="$STATE_HOME/dotfiles/backups"
+readonly BACKUP_DIR="$BACKUP_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 
- mkdir "$backup"
- mv ~/.vim "$backup"
- mv ~/.vimrc "$backup"
- mv ~/.bashrc "$backup"
- mv ~/.gitconfig "$backup"
- mv ~/.bash_profile "$backup"
- mv ~/.emacs.d "$backup"
+readonly MANAGED_PATHS=(
+   .bash_aliases
+   .bash_profile
+   .bash_prompt
+   .bashrc
+   .emacs.d
+   .gitconfig
+   .tmux.conf
+   .vimrc
+   .zshrc
+   constants.sh
+)
 
- echo "##########################################################################"
- echo "[info] : Backing up your dotfiles to $backup seems successful."
- echo "##########################################################################"
- echo ""
-}
+DRY_RUN=false
+MODE=install
+CONFIGURE_WINDOWS_TERMINAL=false
+backup_created=false
 
-installDotfiles(){
+usage() {
+   cat <<'EOF'
+Usage: ./bootstrap.sh [--dry-run] [--check] [--windows-terminal] [--help]
 
- echo ""
- echo "##########################################################################"
- echo "[info] : Installing dotfiles to $HOME............."
- echo "##########################################################################"
- echo ""
+Create symlinks in $HOME for the dotfiles managed by this repository.
+Existing files are moved to $XDG_STATE_HOME/dotfiles/backups first.
 
- cp -r .vim ~/
- cp .vimrc ~/
- cp .bash_profile ~/
- cp .bashrc ~/
- cp .bash_prompt ~/
- cp .gitconfig ~/
- cp .tmux.conf ~/
- cp .bash_aliases ~/
- cp  constants.sh ~/ 
-
- cp -r .emacs.d ~/
-
- cp -r .lein ~/
-
- git clone https://github.com/prayagupd/programmer-mattress.git ~/
-
- git clone https://github.com/gmarik/vundle.git ~/.vim/bundle/vundle && git clone https://github.com/altercation/vim-colors-solarized ~/.vim/bundle/vim-colors-solarized
-
- git clone https://github.com/sellout/emacs-color-theme-solarized.git ~/.emacs.d/emacs-color-theme-solarized
-
- echo ""
- echo "##########################################################################"
- echo "[info] : Installing dotfiles to $HOME seems successful."
- echo "##########################################################################"
- echo ""
-
-}
-
-configureGitDiff(){
-
- echo ""
- echo "[info] : Installing .git config."
- echo ""
-
- #sudo touch /usr/local/bin/git_diff_wrapper
- sudo tee -a /usr/local/bin/git_diff_wrapper  >/dev/null << 'EOF'
-				#!/bin/sh
-				vimdiff "$2" "$5"
-EOF
- sudo chmod 777 /usr/local/bin/git_diff_wrapper
-}
-
-installRubyBlue(){
-     mkdir -p ~/.vim/colors
-     git clone https://github.com/jlong/rubyblue.git ~/.vim/colors
-     mv ~/.vim/colors/rubyblue.vim ~/.vim/colors
-     gconftool-2 --set "/apps/gnome-terminal/profiles/Default/background_color" --type string "#112435"
-     gconftool-2 --set "/apps/gnome-terminal/profiles/Default/foreground_color" --type string "#FFFFFF"
-}
-
-askForGitconfigUser(){
-
-   echo -n "git username (eg. iPrayag): "
-   read username
-
-   echo -n "git email (eg. prayag.upd@gmail.com) : "
-   read email
-
-cat >> ~/.gitconfig <<EOF 
-   [user]
-	name  = $username
-	email = $email
+Options:
+   --dry-run          Print the changes without modifying files.
+   --check            Verify that every managed dotfile points to this repository.
+   --windows-terminal Also apply Solarized Light to the Windows Terminal WSL profile.
+   --help             Show this help text.
 EOF
 }
 
-installVundleDeps(){
- echo ""
- echo "##########################################################################"
- echo "[info] : Installing dotfiles vundle deps."
- echo "##########################################################################"
- echo ""
-
-  vim +BundleInstall +qall
-
- echo ""
- echo "##########################################################################"
- echo "[info] : Installing dotfiles vundle deps seems successful."
- echo "##########################################################################"
- echo ""
-
+log() {
+   printf '[dotfiles] %s\n' "$*"
 }
 
-installEmacs(){
-        sudo add-apt-repository ppa:cassou/emacs
-	sudo apt-get update
-	sudo apt-get install emacs24 emacs24-el emacs24-common-non-dfsg
+fail() {
+   printf '[dotfiles] error: %s\n' "$*" >&2
+   exit 1
 }
 
-# @see : http://linuxg.net/how-to-install-vim-7-4-on-ubuntu-13-10-13-04-12-04-linux-mint-16-15-13-and-debian-sid/
-# VIm 7.4
-installVIm(){
-	sudo add-apt-repository ppa:fcwu-tw/ppa
-	sudo apt-get update
-	sudo apt-get install vim
+validate_environment() {
+   [[ -n "${HOME:-}" && "$HOME" != / ]] || fail 'HOME must point to a user directory'
+   [[ -d "$DOTFILES_DIR" ]] || fail "repository not found: $DOTFILES_DIR"
 }
 
-installXLibs(){
-	sudo apt-get install lua5.1
+is_current_link() {
+   local source=$1
+   local target=$2
+
+   [[ -L "$target" && "$(readlink "$target")" == "$source" ]]
 }
 
-installCmake(){
+ensure_backup_dir() {
+   if $backup_created; then
+      return
+   fi
 
-  #wget http://www.cmake.org/files/v2.8/cmake-2.8.11.tar.gz
-  #md5sum cmake-2.8.11.tar.gz 
-  #tar -xzvf cmake-2.8.11.tar.gz
-  #cd cmake-2.8.11
-  #./bootstrap --prefix=/usr --system-libs --mandir=/share/man --docdir=/share/doc/cmake-2.8.11
-
-   #for YouCompleteMe vim plugin
-   # https://github.com/Valloric/YouCompleteMe#ubuntu-linux-x64-super-quick-installation
-   sudo apt-get install build-essential cmake
-   sudo apt-get install python-dev
-   cd ~/.vim/bundle/YouCompleteMe/
-   ./install.sh
-   cd
+   if $DRY_RUN; then
+      log "would create backup directory $BACKUP_DIR"
+   else
+      mkdir -p "$BACKUP_DIR"
+   fi
+   backup_created=true
 }
 
-init(){
- backupDotfiles
- installDotfiles
- askForGitconfigUser
- configureGitDiff
- installVIm
- installXLibs
- installVundleDeps
- installCmake
- gconftool-2 --set "/apps/gnome-terminal/profiles/Default/background_color" --type string "#002b36"
- gconftool-2 --set "/apps/gnome-terminal/profiles/Default/foreground_color" --type string "#FFFFFFFFDDDD"
+install_path() {
+   local name=$1
+   local source="$DOTFILES_DIR/$name"
+   local target="$HOME/$name"
 
- installEmacs
+   [[ -e "$source" || -L "$source" ]] || fail "managed source is missing: $source"
 
- sudo apt-get install tmux
- echo ""
- echo "####################################################"
- echo "###### [info] : dotfiles installed \,,/ ############"
- echo "####################################################"
+   if is_current_link "$source" "$target"; then
+      log "ok $target"
+      return
+   fi
+
+   if [[ -e "$target" || -L "$target" ]]; then
+      ensure_backup_dir
+      if $DRY_RUN; then
+         log "would move $target to $BACKUP_DIR/$name"
+      else
+         mv "$target" "$BACKUP_DIR/$name"
+      fi
+   fi
+
+   if $DRY_RUN; then
+      log "would link $target -> $source"
+   else
+      ln -s "$source" "$target"
+      log "linked $target -> $source"
+   fi
 }
 
+check_path() {
+   local name=$1
+   local source="$DOTFILES_DIR/$name"
+   local target="$HOME/$name"
 
-update(){
-  echo ""
-  echo "##################   UPDATING ###########################"
-  echo "################## .bash_aliases, .vimrc  ###############"
-  echo "################## .bashrc #########################"
+   if is_current_link "$source" "$target"; then
+      log "ok $target"
+      return 0
+   fi
 
-  mkdir $HOME/dotfiles_backup_u
-  mv ~/.vimrc $HOME/dotfiles_backup_u
-  mv ~/.bash_aliases $HOME/dotfiles_backup_u
-  mv ~/.bashrc $HOME/dotfiles_backup_u
-  cp .vimrc ~/
-  cp .bash_prompt ~/
-  cp .bashrc ~/
-  cp .bash_aliases ~/
-  installXLibs
-  installVIm
-  installVundleDeps
-  installCmake
-  source ~/.bashrc
-  echo ""
-  echo "#########################################################"
-  echo "################## dotfiles UPDATED #####################"
-  echo "#########################################################"
+   printf '[dotfiles] missing or unmanaged: %s\n' "$target" >&2
+   return 1
 }
 
-##main
-start(){
-echo -n "######################################################## "
-echo
-echo -n "#################### select options #################### "
-echo
-echo -n "######################################################## "
-echo
-echo -n "FIRST TIME INSTALLATION  - i "
-echo
-echo -n "UPDATE THE DOTFILE       - u (.vimrc, .bash_aliases)"
-echo
-read option
+configure_windows_terminal() {
+   local script="$DOTFILES_DIR/windows-terminal.ps1"
+   local windows_script
+   local profile="${WINDOWS_TERMINAL_PROFILE:-}"
+   local command_args
 
-if [ 'i' == $option ] 
-then
-	init
-elif [ 'u' == $option ] 
-then
-        update
-else
-	echo "!!! You are lost !!! You can choose i or u :) !!!"
-fi
+   command -v powershell.exe >/dev/null 2>&1 ||
+      fail '--windows-terminal requires Windows PowerShell from WSL'
+   command -v wslpath >/dev/null 2>&1 ||
+      fail '--windows-terminal requires wslpath'
+   [[ -f "$script" ]] || fail "Windows Terminal configurator is missing: $script"
+
+   windows_script=$(wslpath -w "$script")
+   command_args=(
+      powershell.exe
+      -NoProfile
+      -NonInteractive
+      -ExecutionPolicy Bypass
+      -File "$windows_script"
+      -ColorScheme 'Solarized Light'
+   )
+   if [[ -n "$profile" ]]; then
+      command_args+=(-ProfileName "$profile")
+   fi
+
+   if $DRY_RUN; then
+      log 'would apply Solarized Light to the Windows Terminal WSL profile'
+   else
+      "${command_args[@]}"
+   fi
 }
 
-start
+parse_args() {
+   while (($# > 0)); do
+      case $1 in
+         --dry-run)
+            DRY_RUN=true
+            ;;
+         --check)
+            MODE=check
+            ;;
+         --windows-terminal)
+            CONFIGURE_WINDOWS_TERMINAL=true
+            ;;
+         --help|-h)
+            usage
+            exit 0
+            ;;
+         *)
+            usage >&2
+            fail "unknown option: $1"
+            ;;
+      esac
+      shift
+   done
+}
+
+main() {
+   local path
+   local status=0
+
+   parse_args "$@"
+   validate_environment
+
+   for path in "${MANAGED_PATHS[@]}"; do
+      if [[ "$MODE" == check ]]; then
+         check_path "$path" || status=1
+      else
+         install_path "$path"
+      fi
+   done
+
+   if $backup_created; then
+      log "backup: $BACKUP_DIR"
+   fi
+
+   if $CONFIGURE_WINDOWS_TERMINAL; then
+      configure_windows_terminal
+   fi
+
+   return "$status"
+}
+
+main "$@"
