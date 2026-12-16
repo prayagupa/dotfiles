@@ -97,6 +97,18 @@ cat >> ~/.gitconfig <<EOF
 EOF
 }
 
+installCopilotConfig(){
+ echo ""
+ echo "[info] : Installing GitHub Copilot CLI agent defaults to ~/.copilot."
+ echo ""
+
+ mkdir -p ~/.copilot "$backup/.copilot"
+ for f in settings.json copilot-instructions.md; do
+   [ -f ~/.copilot/$f ] && cp ~/.copilot/$f "$backup/.copilot/$f"
+   cp .copilot/$f ~/.copilot/
+ done
+}
+
 installVundleDeps(){
  echo ""
  echo "##########################################################################"
@@ -152,6 +164,7 @@ installCmake(){
 init(){
  backupDotfiles
  installDotfiles
+ installCopilotConfig
  askForGitconfigUser
  configureGitDiff
  installVIm
@@ -185,6 +198,7 @@ update(){
   cp .bash_prompt ~/
   cp .bashrc ~/
   cp .bash_aliases ~/
+  installCopilotConfig
   installXLibs
   installVIm
   installVundleDeps

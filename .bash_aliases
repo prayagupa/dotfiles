@@ -169,3 +169,7 @@ alias ip="ifconfig eth0| grep 'inet addr:' | cut -d: -f2 | awk '{ print $1}'"
 alias sshVbox='ssh vmfest@192.168.56.104'
 
 alias publicSSHKey='cat ~/.ssh/id_rsa.pub'
+
+#copilot cli; interactive sessions default to allow-all via ~/.copilot/settings.json
+alias copilotAllowAll='copilot --allow-all'
+alias copilotPrompt='copilot --allow-all -p' #copilotPrompt "summarize this repo"
